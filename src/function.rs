@@ -288,32 +288,66 @@ fn env(context: Context, key: &str, default: Option<&str>) -> FunctionResult {
 fn env_var(context: Context, key: &str) -> FunctionResult {
   use std::env::VarError::*;
 
-  if let Some(value) = context.execution_context.dotenv.get(key) {
-    return Ok(value.clone());
-  }
+  let dotenv_override = context.execution_context.module.settings.dotenv_override;
 
-  match env::var(key) {
-    Err(NotPresent) => Err(format!("environment variable `{key}` not present")),
-    Err(NotUnicode(os_string)) => Err(format!(
-      "environment variable `{key}` not unicode: {os_string:?}"
-    )),
-    Ok(value) => Ok(value),
+  if dotenv_override {
+    if let Some(value) = context.execution_context.dotenv.get(key) {
+      return Ok(value.clone());
+    }
+    match env::var(key) {
+      Err(NotPresent) => Err(format!("environment variable `{key}` not present")),
+      Err(NotUnicode(os_string)) => Err(format!(
+        "environment variable `{key}` not unicode: {os_string:?}"
+      )),
+      Ok(value) => Ok(value),
+    }
+  } else {
+    match env::var(key) {
+      Err(NotPresent) => {
+        if let Some(value) = context.execution_context.dotenv.get(key) {
+          Ok(value.clone())
+        } else {
+          Err(format!("environment variable `{key}` not present"))
+        }
+      }
+      Err(NotUnicode(os_string)) => Err(format!(
+        "environment variable `{key}` not unicode: {os_string:?}"
+      )),
+      Ok(value) => Ok(value),
+    }
   }
 }
 
 fn env_var_or_default(context: Context, key: &str, default: &str) -> FunctionResult {
   use std::env::VarError::*;
 
-  if let Some(value) = context.execution_context.dotenv.get(key) {
-    return Ok(value.clone());
-  }
+  let dotenv_override = context.execution_context.module.settings.dotenv_override;
 
-  match env::var(key) {
-    Err(NotPresent) => Ok(default.to_owned()),
-    Err(NotUnicode(os_string)) => Err(format!(
-      "environment variable `{key}` not unicode: {os_string:?}"
-    )),
-    Ok(value) => Ok(value),
+  if dotenv_override {
+    if let Some(value) = context.execution_context.dotenv.get(key) {
+      return Ok(value.clone());
+    }
+    match env::var(key) {
+      Err(NotPresent) => Ok(default.to_owned()),
+      Err(NotUnicode(os_string)) => Err(format!(
+        "environment variable `{key}` not unicode: {os_string:?}"
+      )),
+      Ok(value) => Ok(value),
+    }
+  } else {
+    match env::var(key) {
+      Err(NotPresent) => {
+        if let Some(value) = context.execution_context.dotenv.get(key) {
+          Ok(value.clone())
+        } else {
+          Ok(default.to_owned())
+        }
+      }
+      Err(NotUnicode(os_string)) => Err(format!(
+        "environment variable `{key}` not unicode: {os_string:?}"
+      )),
+      Ok(value) => Ok(value),
+    }
   }
 }
 

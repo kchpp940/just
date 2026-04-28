@@ -49,7 +49,7 @@ pub(crate) fn load_dotenv(
 
 fn load_from_file(
   path: &Path,
-  settings: &Settings,
+  _settings: &Settings,
 ) -> RunResult<'static, Option<BTreeMap<String, String>>> {
   if path.is_dir() {
     return Ok(None);
@@ -76,9 +76,7 @@ fn load_from_file(
       path: path.into(),
     })?;
 
-    if settings.dotenv_override || env::var_os(&key).is_none() {
-      dotenv.insert(key, value);
-    }
+    dotenv.insert(key, value);
   }
 
   Ok(Some(dotenv))

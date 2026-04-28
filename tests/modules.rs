@@ -546,6 +546,135 @@ fn submodule_dotenv_overrides_root() {
 }
 
 #[test]
+fn submodule_dotenv_overrides_root_with_path_syntax() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+
+        mod foo
+      ",
+    )
+    .write("foo/mod.just", "set dotenv-load\nfoo:\n @echo $KEY")
+    .write(".env", "KEY=root")
+    .write("foo/.env", "KEY=sub")
+    .arg("foo::foo")
+    .stdout("sub\n")
+    .success();
+}
+
+#[test]
+fn submodule_dotenv_override_with_env_var_no_override() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+
+        mod foo
+      ",
+    )
+    .write("foo/mod.just", "set dotenv-load\nfoo:\n @echo $KEY")
+    .write(".env", "KEY=parent")
+    .write("foo/.env", "KEY=sub")
+    .env("KEY", "env")
+    .args(["foo", "foo"])
+    .stdout("env\n")
+    .success();
+}
+
+#[test]
+fn submodule_dotenv_override_with_env_var_with_override() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+
+        mod foo
+      ",
+    )
+    .write(
+      "foo/mod.just",
+      "set dotenv-load\nset dotenv-override := true\nfoo:\n @echo $KEY",
+    )
+    .write(".env", "KEY=parent")
+    .write("foo/.env", "KEY=sub")
+    .env("KEY", "env")
+    .args(["foo", "foo"])
+    .stdout("sub\n")
+    .success();
+}
+
+#[test]
+fn parent_dotenv_override_does_not_affect_submodule() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+        set dotenv-override := true
+
+        mod foo
+      ",
+    )
+    .write("foo/mod.just", "set dotenv-load\nfoo:\n @echo $KEY")
+    .write(".env", "KEY=parent")
+    .write("foo/.env", "KEY=sub")
+    .env("KEY", "env")
+    .args(["foo", "foo"])
+    .stdout("env\n")
+    .success();
+}
+
+#[test]
+fn nested_submodule_dotenv_override_with_env_var() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+
+        mod foo
+      ",
+    )
+    .write("foo/mod.just", "set dotenv-load\nmod bar")
+    .write(
+      "foo/bar/mod.just",
+      "set dotenv-load\nset dotenv-override := true\nbaz:\n @echo $A $B $C",
+    )
+    .write(".env", "A=1\nB=2\nC=3")
+    .write("foo/.env", "B=20")
+    .write("foo/bar/.env", "C=300")
+    .env("A", "env-a")
+    .env("B", "env-b")
+    .env("C", "env-c")
+    .args(["foo::bar::baz"])
+    .stdout("env-a env-b 300\n")
+    .success();
+}
+
+#[test]
+fn nested_submodule_dotenv_override_propagation() {
+  Test::new()
+    .justfile(
+      "
+        set dotenv-load
+        set dotenv-override := true
+
+        mod foo
+      ",
+    )
+    .write("foo/mod.just", "set dotenv-load\nmod bar")
+    .write("foo/bar/mod.just", "set dotenv-load\nbaz:\n @echo $A $B $C")
+    .write(".env", "A=1\nB=2\nC=3")
+    .write("foo/.env", "B=20")
+    .write("foo/bar/.env", "C=300")
+    .env("A", "env-a")
+    .env("B", "env-b")
+    .env("C", "env-c")
+    .args(["foo", "bar", "baz"])
+    .stdout("env-a env-b env-c\n")
+    .success();
+}
+
+#[test]
 fn root_does_not_see_submodule_dotenv() {
   Test::new()
     .justfile(

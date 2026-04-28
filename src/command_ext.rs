@@ -29,7 +29,9 @@ impl CommandExt for Command {
     unexports: &HashSet<String>,
   ) -> &mut Command {
     for (name, value) in dotenv {
-      self.env(name, value);
+      if settings.dotenv_override || env::var_os(name).is_none() {
+        self.env(name, value);
+      }
     }
 
     if let Some(parent) = scope.parent() {
