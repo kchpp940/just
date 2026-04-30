@@ -450,12 +450,6 @@ pub(crate) struct Subcommand {
   )]
   pub(crate) show: Option<Vec<String>>,
   #[arg(
-    help = "Show what just would do without doing it",
-    help_heading = Self::HEADING,
-    long,
-  )]
-  pub(crate) plan: bool,
-  #[arg(
     help = "List names of available recipes",
     help_heading = Self::HEADING,
     long,

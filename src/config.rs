@@ -214,10 +214,6 @@ impl Config {
       })
     } else if arguments.subcommand.summary {
       Ok(Subcommand::Summary)
-    } else if arguments.subcommand.plan {
-      Ok(Subcommand::Plan {
-        arguments: positional.arguments.clone(),
-      })
     } else if let Some(path) = arguments.subcommand.usage.as_deref() {
       Ok(Subcommand::Usage {
         path: Self::parse_modulepath(path)?,
