@@ -113,6 +113,7 @@ mod private;
 mod quiet;
 mod quote;
 mod readme;
+mod recipe_resolution;
 mod recursion_limit;
 mod regexes;
 mod request;

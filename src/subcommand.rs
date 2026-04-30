@@ -769,14 +769,14 @@ impl Subcommand {
     Ok(())
   }
 
-  fn show<'src>(config: &Config, module: &Justfile<'src>, path: &Modulepath) -> RunResult<'src> {
-    let (alias, recipe) = Self::resolve_path(module, path)?;
+  fn show<'src>(config: &Config, justfile: &Justfile<'src>, path: &Modulepath) -> RunResult<'src> {
+    let resolved = Resolver::new(justfile).resolve_path(path)?;
 
-    if let Some(alias) = alias {
+    if let Some(alias) = resolved.via_alias {
       println!("{alias}");
     }
 
-    println!("{}", recipe.color_display(config.color.stdout()));
+    println!("{}", resolved.recipe.color_display(config.color.stdout()));
 
     Ok(())
   }
@@ -820,10 +820,10 @@ impl Subcommand {
     }
   }
 
-  fn usage<'src>(config: &Config, module: &Justfile<'src>, path: &Modulepath) -> RunResult<'src> {
-    let (alias, recipe) = Self::resolve_path(module, path)?;
+  fn usage<'src>(config: &Config, justfile: &Justfile<'src>, path: &Modulepath) -> RunResult<'src> {
+    let resolved = Resolver::new(justfile).resolve_path(path)?;
 
-    if let Some(alias) = alias {
+    if let Some(alias) = resolved.via_alias {
       println!("{alias}");
     }
 
@@ -832,7 +832,7 @@ impl Subcommand {
       Usage {
         long: true,
         path,
-        recipe,
+        recipe: resolved.recipe,
       }
       .color_display(config.color.stdout()),
     );
@@ -840,6 +840,15 @@ impl Subcommand {
     Ok(())
   }
 
+  #[allow(dead_code)]
+  /// 保留此方法仅用于回滚目的，不再维护。
+  ///
+  /// 当前标准实现已迁移至 `Resolver::resolve_path`（位于 `recipe_resolution.rs`）。
+  ///
+  /// 职责边界：
+  /// - `Resolver::resolve_path`: 用于 Show/Usage 等子命令的路径解析
+  /// - `Resolver::resolve`: 用于 Run 命令的路径解析（支持 `::` 分隔和空格分隔）
+  /// - `evaluation_target`: 用于 Evaluate 命令的变量路径解析（独立领域）
   fn resolve_path<'src, 'run>(
     mut module: &'run Justfile<'src>,
     path: &Modulepath,
