@@ -48,11 +48,31 @@ impl<'src: 'run, 'run> InvocationParser<'src, 'run> {
   }
 
   fn parse_invocation(&mut self) -> RunResult<'src, Invocation<'src, 'run>> {
-    let resolver = Resolver::new(self.root);
-    let resolved = resolver.resolve(self.rest())?;
-
-    self.next += resolved.consumed;
-    let recipe = resolved.recipe;
+    let recipe = if let Some(next) = self.next() {
+      if next.contains(':') {
+        let path = if self.next + 1 == self.arguments.len() {
+          next.strip_suffix("::").unwrap_or(next)
+        } else {
+          next
+        };
+        let modulepath =
+          Modulepath::try_from([path].as_slice()).map_err(|()| Error::UnknownRecipe {
+            recipe: next.into(),
+            suggestion: None,
+          })?;
+        let (recipe, _) = self.resolve_recipe(true, &modulepath.components)?;
+        self.next += 1;
+        recipe
+      } else {
+        let (recipe, consumed) = self.resolve_recipe(false, self.rest())?;
+        self.next += consumed;
+        recipe
+      }
+    } else {
+      let (recipe, consumed) = self.resolve_recipe(false, self.rest())?;
+      assert_eq!(consumed, 0);
+      recipe
+    };
 
     let mut arguments = vec![Vec::<String>::new(); recipe.parameters.len()];
 
@@ -227,15 +247,6 @@ impl<'src: 'run, 'run> InvocationParser<'src, 'run> {
     Ok(Invocation { arguments, recipe })
   }
 
-  #[allow(dead_code)]
-  /// 保留此方法仅用于回滚目的，不再维护。
-  ///
-  /// 当前标准实现已迁移至 `Resolver::resolve`（位于 `recipe_resolution.rs`）。
-  ///
-  /// 职责边界：
-  /// - `Resolver::resolve`: 用于 Run 命令的路径解析（支持 `::` 分隔和空格分隔）
-  /// - `Resolver::resolve_path`: 用于 Show/Usage 等子命令的路径解析
-  /// - `evaluation_target`: 用于 Evaluate 命令的变量路径解析（独立领域）
   fn resolve_recipe(
     &self,
     modulepath: bool,
