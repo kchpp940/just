@@ -108,6 +108,7 @@ mod overrides;
 mod parallel;
 mod parameters;
 mod parser;
+mod plan;
 mod positional_arguments;
 mod private;
 mod quiet;

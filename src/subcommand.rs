@@ -50,6 +50,9 @@ pub(crate) enum Subcommand {
     path: Modulepath,
   },
   Summary,
+  Plan {
+    arguments: Vec<String>,
+  },
   Usage {
     path: Modulepath,
   },
@@ -115,6 +118,7 @@ impl Subcommand {
       Run { arguments } => Self::run(config, loader, search, compilation, arguments)?,
       Show { path } => Self::show(config, justfile, path)?,
       Summary => Self::summary(config, justfile),
+      Plan { arguments } => Self::plan(config, justfile, arguments, &compilation.overrides, &search)?,
       Usage { path } => Self::usage(config, justfile, path)?,
       Variables => Self::variables(justfile),
       Changelog | Completions { .. } | Edit | Format | Init | Man | Request { .. } => {
@@ -813,6 +817,7 @@ impl Subcommand {
       | Self::Evaluate { .. }
       | Self::Groups
       | Self::List { .. }
+      | Self::Plan { .. }
       | Self::Request { .. }
       | Self::Run { .. }
       | Self::Show { .. }
@@ -865,6 +870,158 @@ impl Subcommand {
         suggestion: module.suggest_recipe(name),
       })
     }
+  }
+
+  fn plan<'src>(
+    config: &Config,
+    justfile: &Justfile<'src>,
+    arguments: &[String],
+    _overrides: &HashMap<Number, String>,
+    search: &Search,
+  ) -> RunResult<'src> {
+    let arguments = arguments.iter().map(String::as_str).collect::<Vec<&str>>();
+
+    let invocations = InvocationParser::parse_invocations(justfile, &arguments)?;
+
+    for invocation in invocations {
+      let recipe = invocation.recipe;
+      let recipe_args = &invocation.arguments;
+
+      println!("=== Recipe: {} ===", recipe.recipe_path());
+
+      let module = Self::resolve_module(justfile, recipe.module_path())?;
+
+      println!("Justfile: {}", module.source.display());
+      println!("Working Directory: {}", module.working_directory.display());
+
+      if !recipe.parameters.is_empty() {
+        println!("\nParameters:");
+        for (i, param) in recipe.parameters.iter().enumerate() {
+          let default = param
+            .default
+            .as_ref()
+            .map(|e| Self::static_evaluate_expression(e))
+            .unwrap_or_else(|| "(required)".to_string());
+
+          let actual = recipe_args.get(i).map(|group| {
+            group
+              .iter()
+              .map(|s| s.as_str())
+              .collect::<Vec<_>>()
+              .join(" ")
+          });
+
+          print!("  {}: default={}", param.name.lexeme(), default);
+          if let Some(actual) = actual {
+            if !actual.is_empty() {
+              print!(", actual={}", actual);
+            }
+          }
+          println!();
+        }
+      }
+
+      println!("\nExecution Order:");
+      let mut index = 1;
+      for dep in recipe.priors() {
+        println!("  {}.   {}", index, dep.recipe.recipe_path());
+        index += 1;
+      }
+      println!("  {}. => {}", index, recipe.recipe_path());
+      index += 1;
+      for dep in recipe.subsequents() {
+        println!("  {}.   {}", index, dep.recipe.recipe_path());
+        index += 1;
+      }
+
+      if !recipe.body.is_empty() {
+        println!("\nCommands:");
+        for line in &recipe.body {
+          if line.is_comment() || line.is_empty() {
+            continue;
+          }
+          let evaluated = Self::static_evaluate_line(line);
+          println!("  {}", evaluated);
+        }
+      }
+
+      println!();
+    }
+
+    Ok(())
+  }
+
+  fn resolve_module<'src, 'run>(
+    mut module: &'run Justfile<'src>,
+    path: &Modulepath,
+  ) -> RunResult<'src, &'run Justfile<'src>> {
+    for name in &path.components {
+      module = module
+        .modules
+        .get(name)
+        .ok_or_else(|| Error::UnknownSubmodule {
+          path: path.to_string(),
+        })?;
+    }
+    Ok(module)
+  }
+
+  fn static_evaluate_expression(expr: &Expression) -> String {
+    match expr {
+      Expression::StringLiteral { string_literal } => string_literal.cooked.clone(),
+      Expression::Variable { name } => format!("<variable:{}>", name.lexeme()),
+      Expression::Backtick { contents, .. } => format!("<runtime:`{}`>", contents),
+      Expression::Call { name, arguments } => {
+        let args = arguments
+          .iter()
+          .map(|a| Self::static_evaluate_expression(a))
+          .collect::<Vec<_>>()
+          .join(", ");
+        format!("<runtime:{}({})>", name.lexeme(), args)
+      }
+      Expression::Concatenation { lhs, rhs } => {
+        format!(
+          "{}{}",
+          Self::static_evaluate_expression(lhs),
+          Self::static_evaluate_expression(rhs)
+        )
+      }
+      Expression::And { .. }
+      | Expression::Or { .. }
+      | Expression::Conditional { .. }
+      | Expression::Assert { .. } => "<runtime>".to_string(),
+      Expression::Group { contents } => Self::static_evaluate_expression(contents),
+      Expression::Join { lhs, rhs } => {
+        let lhs = lhs.as_ref().map(|l| Self::static_evaluate_expression(l));
+        let rhs = Self::static_evaluate_expression(rhs);
+        if let Some(lhs) = lhs {
+          format!("{}/{}", lhs, rhs)
+        } else {
+          format!("/{}", rhs)
+        }
+      }
+      Expression::FormatString { start, expressions } => {
+        let mut result = start.cooked.clone();
+        for (expr, string) in expressions {
+          result.push_str(&Self::static_evaluate_expression(expr));
+          result.push_str(&string.cooked);
+        }
+        result
+      }
+    }
+  }
+
+  fn static_evaluate_line(line: &Line) -> String {
+    let mut result = String::new();
+    for fragment in &line.fragments {
+      match fragment {
+        Fragment::Text { token } => result.push_str(token.lexeme()),
+        Fragment::Interpolation { expression } => {
+          result.push_str(&Self::static_evaluate_expression(expression));
+        }
+      }
+    }
+    result
   }
 
   fn variables(justfile: &Justfile) {
